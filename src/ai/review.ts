@@ -3,9 +3,10 @@
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { config as loadDotenv } from "dotenv";
-import type { AppConfig, EvaluatedJob } from "./types.js";
-import { loadConfig, writeJson } from "./io.js";
-import { sleep } from "./io.js";
+import type { AppConfig, EvaluatedJob } from "../types.js";
+import { loadConfig, writeJson } from "../shared/io.js";
+import { sleep } from "../shared/io.js";
+import { fetchPendingAi, insertAiReview, withClient } from "../db/index.js";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -226,30 +227,50 @@ export async function runAiReview(configPath: string): Promise<string> {
   const maxDesc = aiCfg.max_desc_chars ?? 6000;
   const minHeuristic = aiCfg.min_heuristic_score ?? 0;
   const keepVerdicts = new Set(
-    (aiCfg.keep_verdicts ?? ["apply", "stretch"]).map((v) => v.toLowerCase()),
+    (aiCfg.keep_verdicts ?? ["apply", "stretch"]).map((v: string) =>
+      v.toLowerCase(),
+    ),
   );
   const pause = aiCfg.pause_sec ?? 0.4;
 
   const outDir = cfg.output.dir;
-  const filteredPath = join(outDir, cfg.output.filtered);
-  if (!existsSync(filteredPath)) {
-    throw new Error(`missing ${filteredPath} — run the filter first`);
-  }
+  const promptVersion = aiCfg.prompt_version ?? 1;
+  const highMin = aiCfg.high_min_score ?? minHeuristic;
+  const recallMin = aiCfg.recall_min_score ?? 10;
 
   let jobs: EvaluatedJob[] = [];
-  for (const line of readFileSync(filteredPath, "utf8").split("\n")) {
-    if (line.trim()) jobs.push(JSON.parse(line) as EvaluatedJob);
-  }
 
-  jobs = jobs.filter(
-    (j) =>
-      (j.work_track ?? "remote") === "remote" &&
-      !j.hybrid_track &&
-      !j.offline_track &&
-      (j.score ?? 0) >= minHeuristic,
-  );
-  jobs.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  jobs = jobs.slice(0, maxJobs);
+  if (process.env.DATABASE_URL) {
+    jobs = await withClient((client) =>
+      fetchPendingAi(client, {
+        promptVersion,
+        model,
+        minHeuristicScore: highMin,
+        maxJobs,
+        highMin,
+        recallMin,
+        recallQuota: aiCfg.recall_quota,
+      }),
+    );
+    console.log(`[ai] db queue jobs=${jobs.length}`);
+  } else {
+    const filteredPath = join(outDir, cfg.output.filtered);
+    if (!existsSync(filteredPath)) {
+      throw new Error(`missing ${filteredPath} — run the filter first`);
+    }
+    for (const line of readFileSync(filteredPath, "utf8").split("\n")) {
+      if (line.trim()) jobs.push(JSON.parse(line) as EvaluatedJob);
+    }
+    jobs = jobs.filter(
+      (j) =>
+        (j.work_track ?? "remote") === "remote" &&
+        !j.hybrid_track &&
+        !j.offline_track &&
+        (j.score ?? 0) >= minHeuristic,
+    );
+    jobs.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    jobs = jobs.slice(0, maxJobs);
+  }
 
   const profile = profileBrief(cfg, "profile.md");
   const system = systemPrompt(cfg.geo.home_label, cfg.geo.hybrid_radius_km);
@@ -261,17 +282,29 @@ export async function runAiReview(configPath: string): Promise<string> {
     const job = jobs[i]!;
     console.log(`[ai] ${i + 1}/${jobs.length} ${job.title}`);
     try {
-      results.push(
-        await reviewJob({
-          apiKey,
-          model,
-          profile,
-          system,
-          job,
-          temperature,
-          maxDescChars: maxDesc,
-        }),
-      );
+      const row = await reviewJob({
+        apiKey,
+        model,
+        profile,
+        system,
+        job,
+        temperature,
+        maxDescChars: maxDesc,
+      });
+      results.push(row);
+      if (process.env.DATABASE_URL && job.id) {
+        const ai = row.ai as Record<string, unknown>;
+        await withClient((client) =>
+          insertAiReview(client, {
+            job_id: job.id,
+            ai,
+            model,
+            prompt_version: promptVersion,
+            usage: (row.usage as Record<string, unknown>) ?? {},
+            heuristic_score: job.score,
+          }),
+        );
+      }
     } catch (err) {
       const msg = `${job.title}: ${err instanceof Error ? err.message : String(err)}`;
       console.log(`  !! ${msg}`);

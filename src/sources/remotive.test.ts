@@ -1,9 +1,9 @@
 import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { collectRemotive } from "./remotive.js";
-import { CollectStats } from "../rate-limit.js";
+import { CollectStats } from "../shared/rate-limit.js";
 import type { AppConfig } from "../types.js";
-import { loadConfig } from "../io.js";
+import { loadConfig } from "../shared/io.js";
 
 describe("collectRemotive error handling", () => {
   it("records 429 and continues without throwing", async () => {

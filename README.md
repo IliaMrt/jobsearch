@@ -106,6 +106,10 @@ Copy [`.env.example`](.env.example). Never commit a real `.env`.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `OPENROUTER_API_KEY` | Only for AI review | Key from [openrouter.ai/keys](https://openrouter.ai/keys) |
+| `DATABASE_URL` | Optional | Postgres for dedup, AI queue, CRM, notifications |
+| `TELEGRAM_BOT_TOKEN` / `ADMIN_NAME` | Optional | Notify + bot |
+| `BRAVE_API_KEY` | Optional | ATS discovery (`discovery.brave`) |
+| `JOBSEARCH_WEB_PORT` | Optional | Web kanban port (default `8787`) |
 
 ## Usage
 
@@ -115,6 +119,11 @@ npm start -- --skip-collect
 npm start -- --merge --sources arbeitnow,jobsuche,remotive,jobicy
 npm start -- --ai
 npm start -- --ai-only
+npm start -- --notify          # Telegram (needs DATABASE_URL + bot config)
+npm run migrate               # apply SQL migrations
+npm run hourly -- --scheduled # timer-friendly full pipeline + locks
+npm run web                   # CRM kanban on JOBSEARCH_WEB_PORT (default 8787)
+npm run bot                   # Telegram control bot
 ```
 
 | Flag | Meaning |

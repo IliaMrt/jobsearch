@@ -1,0 +1,14 @@
+[Unit]
+Description=JobSearch hourly pipeline
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/jobsearch
+EnvironmentFile=-/opt/jobsearch/.env
+ExecStart=/usr/bin/npm run hourly -- --scheduled
+User=jobsearch
+Group=jobsearch
+
+[Install]
+WantedBy=multi-user.target

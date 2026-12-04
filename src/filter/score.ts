@@ -5,10 +5,10 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AppConfig, EvaluatedJob, Job, WorkTrack } from "./types.js";
-import { loadConfig, writeJson, writeJsonl } from "./io.js";
-import { jobBlob, norm } from "./textnorm.js";
-import { resolveOffice } from "./geo.js";
+import type { AppConfig, EvaluatedJob, Job, WorkTrack } from "../types.js";
+import { loadConfig, writeJson, writeJsonl } from "../shared/io.js";
+import { jobBlob, norm } from "../shared/textnorm.js";
+import { resolveOffice } from "../shared/geo.js";
 
 function hits(blob: string, needles: string[]): string[] {
   const found: string[] = [];
@@ -534,15 +534,19 @@ function compactRows(rows: EvaluatedJob[], geo: boolean, reviewMin: number): Com
   });
 }
 
-export function runFilter(configPath: string): { filtered: string; shortlist: string } {
+export async function runFilter(
+  configPath: string,
+): Promise<{ filtered: string; shortlist: string; evaluated: EvaluatedJob[] }> {
   const cfg = loadConfig(configPath);
   const outDir = cfg.output.dir;
   const rawPath = join(outDir, cfg.output.raw);
   const jobs = readJsonlJobs(rawPath);
 
-  const evaluated = jobs.map((j) => evaluate(j, cfg));
-  const rejectedN = evaluated.filter((j) => j.rejected).length;
-  const kept = evaluated.filter((j) => !j.rejected).sort((a, b) => b.score - a.score);
+  const evaluatedAll = jobs.map((j) => evaluate(j, cfg));
+  const rejectedN = evaluatedAll.filter((j) => j.rejected).length;
+  const kept = evaluatedAll
+    .filter((j) => !j.rejected)
+    .sort((a, b) => b.score - a.score);
 
   const deduped: EvaluatedJob[] = [];
   const seen = new Set<string>();
@@ -555,6 +559,22 @@ export function runFilter(configPath: string): { filtered: string; shortlist: st
 
   const filteredPath = join(outDir, cfg.output.filtered);
   writeJsonl(filteredPath, deduped);
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const { withClient, upsertJobs, upsertFilterResults } = await import(
+        "../db/index.js"
+      );
+      await withClient(async (client) => {
+        await upsertJobs(client, evaluatedAll, { updateSourceRaw: false });
+        await upsertFilterResults(client, evaluatedAll);
+        console.log(`[db] filter_results upserted=${evaluatedAll.length}`);
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`[db] filter upsert skipped/failed: ${msg}`);
+    }
+  }
 
   const shortlistMin = cfg.scoring.shortlist_min_score;
   const reviewMin = cfg.scoring.review_min_score;
@@ -670,7 +690,11 @@ export function runFilter(configPath: string): { filtered: string; shortlist: st
       `remote=${remoteSl.length} hybrid=${hybridSl.length} offline=${offlineSl.length} ` +
       `-> ${shortlistPath} / ${hybridPath} / ${offlinePath}`,
   );
-  return { filtered: filteredPath, shortlist: shortlistPath };
+  return {
+    filtered: filteredPath,
+    shortlist: shortlistPath,
+    evaluated: evaluatedAll,
+  };
 }
 
 function readJsonlJobs(path: string): Job[] {

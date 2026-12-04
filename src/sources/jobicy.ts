@@ -1,7 +1,7 @@
 import type { AppConfig, Job } from "../types.js";
-import type { CollectStats } from "../rate-limit.js";
+import type { CollectStats } from "../shared/rate-limit.js";
 import { europeOrDeLocation, normalizeRow } from "./common.js";
-import { norm } from "../textnorm.js";
+import { norm } from "../shared/textnorm.js";
 
 export async function collectJobicy(
   cfg: AppConfig,

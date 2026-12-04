@@ -1,6 +1,6 @@
 /** Distance helpers for hybrid / offline shortlists. */
 
-import type { AppConfig } from "./types.js";
+import type { AppConfig } from "../types.js";
 import { norm } from "./textnorm.js";
 
 /** Known cities near a typical NE-Germany / Berlin home base. */

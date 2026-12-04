@@ -1,7 +1,7 @@
 import type { AppConfig, Job } from "../types.js";
-import { CollectStats, resolveRateLimit, sleepBackoff } from "../rate-limit.js";
-import { sleep } from "../io.js";
-import { norm } from "../textnorm.js";
+import { CollectStats, resolveRateLimit, sleepBackoff } from "../shared/rate-limit.js";
+import { sleep } from "../shared/io.js";
+import { norm } from "../shared/textnorm.js";
 import { normalizeRow } from "./common.js";
 
 function locationText(item: Record<string, unknown>): string {

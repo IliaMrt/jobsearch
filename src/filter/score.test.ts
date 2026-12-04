@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { evaluate } from "./filter.js";
-import { loadConfig } from "./io.js";
-import type { Job } from "./types.js";
+import { evaluate } from "../filter/score.js";
+import { loadConfig } from "../shared/io.js";
+import type { Job } from "../types.js";
 
 const cfg = loadConfig("config.yaml");
 

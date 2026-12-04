@@ -1,11 +1,18 @@
 import { join } from "node:path";
-import type { AppConfig, Job } from "./types.js";
-import { loadConfig, readJsonl, writeJson, writeJsonl } from "./io.js";
-import { CollectStats } from "./rate-limit.js";
-import { collectArbeitnow } from "./sources/arbeitnow.js";
-import { collectJobsuche } from "./sources/jobsuche.js";
-import { collectRemotive } from "./sources/remotive.js";
-import { collectJobicy } from "./sources/jobicy.js";
+import type { AppConfig, Job } from "../types.js";
+import { loadConfig, readJsonl, writeJson, writeJsonl } from "../shared/io.js";
+import { CollectStats } from "../shared/rate-limit.js";
+import { collectArbeitnow } from "../sources/arbeitnow.js";
+import { collectJobsuche } from "../sources/jobsuche.js";
+import { collectRemotive } from "../sources/remotive.js";
+import { collectJobicy } from "../sources/jobicy.js";
+import { collectGermantechjobs } from "../sources/germantechjobs.js";
+import { collectAts } from "../sources/ats/index.js";
+import {
+  withClient,
+  upsertJobs,
+  linkDuplicateJobs,
+} from "../db/index.js";
 
 type SourceFn = (cfg: AppConfig, stats: CollectStats) => Promise<Job[]>;
 
@@ -14,6 +21,8 @@ const SOURCES: [string, SourceFn][] = [
   ["jobsuche", collectJobsuche],
   ["remotive", collectRemotive],
   ["jobicy", collectJobicy],
+  ["germantechjobs", collectGermantechjobs],
+  ["ats", collectAts],
 ];
 
 function dedupe(jobs: Job[]): Job[] {
@@ -39,7 +48,7 @@ export interface CollectOptions {
 export async function runCollect(
   configPath: string,
   opts: CollectOptions = {},
-): Promise<string> {
+): Promise<{ rawPath: string; jobs: Job[] }> {
   const cfg = loadConfig(configPath);
   const doMerge =
     opts.merge == null
@@ -100,5 +109,20 @@ export async function runCollect(
     );
   }
   console.log(`collected=${jobs.length} -> ${rawPath}`);
-  return rawPath;
+
+  if (process.env.DATABASE_URL) {
+    try {
+      await withClient(async (client) => {
+        const n = await upsertJobs(client, jobs, { updateSourceRaw: true });
+        const linked = await linkDuplicateJobs(client);
+        console.log(`[db] upserted=${n} duplicates_linked=${linked}`);
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`[db] upsert skipped/failed: ${msg}`);
+      stats.notes.push(`db_upsert_failed: ${msg}`);
+    }
+  }
+
+  return { rawPath, jobs };
 }

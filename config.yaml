@@ -74,6 +74,38 @@ collect:
       - nodejs
       - typescript
       - backend
+  germantechjobs:
+    enabled: false
+    url: https://germantechjobs.de/rss
+    stack_prefilter: true
+    max_items: 80
+  ats:
+    enabled: true
+    max_targets: 50
+    workers: 4
+    timeout_sec: 30
+
+discovery:
+  brave:
+    enabled: false
+    max_queries: 8
+    count: 10
+    pause_sec: 1.2
+
+availability:
+  enabled: true
+  open_ttl_hours: 24
+  max_checks_per_run: 30
+  pause_sec: 1
+  timeout_sec: 12
+
+telegram:
+  enabled: false
+  max_per_run: 15
+  max_per_company_per_run: 2
+
+hourly:
+  sources: arbeitnow,jobsuche,remotive,jobicy,germantechjobs,ats
 
 filters:
   # Node OR TypeScript (after text normalization). Nest is optional.
@@ -250,3 +282,7 @@ ai_review:
     - stretch
   output: ai_shortlist.json
   output_all: ai_reviews.json
+  prompt_version: 1
+  high_min_score: 22
+  recall_min_score: 10
+  recall_quota: 12

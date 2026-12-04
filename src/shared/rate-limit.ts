@@ -1,4 +1,4 @@
-import type { RateLimitConfig } from "./types.js";
+import type { RateLimitConfig } from "../types.js";
 import { sleep } from "./io.js";
 
 export interface RateEvent {

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { AppConfig } from "./types.js";
+import type { AppConfig } from "../types.js";
 
 export function loadConfig(path: string): AppConfig {
   return parseYaml(readFileSync(path, "utf8")) as AppConfig;

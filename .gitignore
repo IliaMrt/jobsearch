@@ -4,6 +4,8 @@ output/
 .env
 *.log
 .DS_Store
+*.mhtml
+*LinkedIn.html
 
 # Personal overrides — never commit real search profile / location
 config.local.yaml
