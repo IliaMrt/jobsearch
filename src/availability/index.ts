@@ -17,7 +17,7 @@ async function fetchCandidates(
      WHERE f.rejected = false
        AND j.duplicate_of_job_id IS NULL
        AND a.job_id IS NULL
-       AND lower(COALESCE(j.source, '')) LIKE '%linkedin%'
+       AND COALESCE(j.url, '') <> ''
        AND COALESCE(j.availability_status, '') <> 'closed'
        AND (
          j.availability_status IS NULL OR j.availability_status = ''

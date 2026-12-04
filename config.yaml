@@ -85,6 +85,8 @@ collect:
     workers: 4
     timeout_sec: 30
 
+# Brave ATS discovery runs in `npm run hourly` when enabled + BRAVE_API_KEY.
+# With --scheduled, discovery runs at most once per UTC day.
 discovery:
   brave:
     enabled: false
@@ -92,6 +94,7 @@ discovery:
     count: 10
     pause_sec: 1.2
 
+# HEAD/GET probes against job.url for any source (not LinkedIn-only).
 availability:
   enabled: true
   open_ttl_hours: 24
