@@ -1,5 +1,4 @@
 import { config as loadDotenv } from "dotenv";
-import type { AppConfig } from "../types.js";
 import { loadConfig } from "../shared/io.js";
 import { withClient } from "../db/index.js";
 import {
@@ -28,10 +27,27 @@ function formatMessage(row: Record<string, unknown>): string {
   );
 }
 
+/** Inline CRM actions expected by `telegram/bot.ts` callbacks `a|s|m:<jobId>`. */
+export function crmKeyboard(jobId: string): {
+  inline_keyboard: { text: string; callback_data: string }[][];
+} {
+  const id = String(jobId).slice(0, 60);
+  return {
+    inline_keyboard: [
+      [
+        { text: "Applied", callback_data: `a:${id}` },
+        { text: "Skip", callback_data: `s:${id}` },
+        { text: "Maybe", callback_data: `m:${id}` },
+      ],
+    ],
+  };
+}
+
 async function sendMessage(
   token: string,
   chatId: string,
   text: string,
+  jobId: string,
 ): Promise<string | null> {
   const r = await fetch(`${TG_API}/bot${token}/sendMessage`, {
     method: "POST",
@@ -41,10 +57,14 @@ async function sendMessage(
       text,
       parse_mode: "HTML",
       disable_web_page_preview: true,
+      reply_markup: crmKeyboard(jobId),
     }),
     signal: AbortSignal.timeout(60_000),
   });
-  const data = (await r.json()) as { ok?: boolean; result?: { message_id?: number } };
+  const data = (await r.json()) as {
+    ok?: boolean;
+    result?: { message_id?: number };
+  };
   if (!data.ok) throw new Error(`Telegram send failed: ${JSON.stringify(data)}`);
   return data.result?.message_id != null ? String(data.result.message_id) : null;
 }
@@ -88,8 +108,14 @@ export async function runNotify(configPath: string): Promise<number> {
       const n = byCompany.get(company) ?? 0;
       if (n >= maxPerCo) continue;
 
-      const msgId = await sendMessage(token, chatId, formatMessage(row));
-      await markNotified(client, String(row.id), "telegram", msgId);
+      const jobId = String(row.id);
+      const msgId = await sendMessage(
+        token,
+        chatId,
+        formatMessage(row),
+        jobId,
+      );
+      await markNotified(client, jobId, "telegram", msgId);
       byCompany.set(company, n + 1);
       sent += 1;
       if (sent >= maxPerRun) break;

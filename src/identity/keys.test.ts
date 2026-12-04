@@ -67,4 +67,12 @@ describe("canonicalizeUrl", () => {
     assert.ok(canonical.endsWith("/jobs/view/4461109789"));
     assert.ok(!canonical.includes("refId"));
   });
+
+  it("extracts greenhouse job id", () => {
+    const { externalId } = canonicalizeUrl(
+      "https://boards.greenhouse.io/acme/jobs/12345?gh_jid=12345",
+      "greenhouse",
+    );
+    assert.equal(externalId, "12345");
+  });
 });
